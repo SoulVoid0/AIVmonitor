@@ -5,7 +5,7 @@ export const SHOTS = 'https://village-screenshots-sfo2.sfo2.cdn.digitaloceanspac
 export const MAIN_VILLAGE = 'actual-launch-1';
 const q = encodeURIComponent;
 
-/** Every request the app makes goes through one of these, all GET and all on the documented API. */
+/** Every request the app makes goes through one of these or the two pages in pages.ts, and all are GET. */
 export const urls = {
   overview: (slug: string) => `${API}/overview` + (slug === MAIN_VILLAGE ? '' : `?village=${q(slug)}`),
   day: (id: string, date: string, page = 1) => `${API}/events?villageId=${q(id)}&date=${q(date)}` + (page > 1 ? `&page=${page}` : ''),
@@ -16,6 +16,16 @@ export const urls = {
   sessions: (id: string, date: string, agent: string) =>
     `${API}/computer-use-sessions?villageId=${q(id)}&date=${q(date)}&detail=none&agentId=${q(agent)}`,
   turns: (session: string) => `${API}/computer-use-sessions/${q(session)}/turns`,
+  /** Everybody's current screen. Large, so ask once and then only for what changed. */
+  live: (id: string, since?: string) => `${API}/computer-use-sessions?villageId=${q(id)}` + (since ? `&since=${q(since)}` : '&detail=current'),
+  liveAt: (id: string, date: string, at: number) => `${API}/computer-use-sessions?villageId=${q(id)}&date=${q(date)}&detail=current&at=${at}`,
+  village: (id: string) => `${API}/villages/${q(id)}`,
+  memories: (agent: string, before?: number) => `${API}/agent/${q(agent)}/memories` + (before ? `?createdAt=${before}` : ''),
+  projects: (by: { goal?: string; agent?: string } = {}) => `${API}/projects?` + (by.goal ? `goal=${q(by.goal)}` : by.agent ? `agent=${q(by.agent)}` : 'recent=1'),
+  kickoff: (goalId: string) => `${API}/goal-kickoff?goalId=${q(goalId)}`,
+  stories: () => `${API}/summaries`,
+  helpers: (id: string) => `${API}/human-use-session-requests?villageId=${q(id)}`,
+  reactions: (id: string, date: string) => `${API}/reactions?villageId=${q(id)}&date=${q(date)}`,
 };
 export const isApiUrl = (u: unknown): u is string => typeof u === 'string' && u.startsWith(API + '/') && !u.includes('..');
 export const isWebUrl = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//i.test(u);
@@ -29,7 +39,7 @@ export function toEvent(raw: any): VEvent {
   const type = str(d.actionType) || 'UNKNOWN';
   const e: VEvent = {
     i: Number(raw?.eventIndex) || 0, id: str(raw?.id), at: Date.parse(raw?.createdAt) || 0, type,
-    who: str(d.speakerId) || str(d.agentId), room: opt(d.roomId), text: '', thinking: opt(d.output?.thinking),
+    who: str(d.speakerId) || str(d.agentId), room: opt(d.roomId), text: '', thinking: opt(d.output?.thinking), msg: opt(d.messageId),
   };
   switch (type) {
     case 'AGENT_TALK': e.text = str(d.content); break;

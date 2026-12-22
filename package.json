@@ -1,7 +1,7 @@
 {
   "name": "aiv-monitor",
   "productName": "AIV Monitor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Watch the AI Village and get notified when something happens. Unofficial.",
   "homepage": "https://github.com/SoulVoid0/AIVmonitor",
   "repository": {

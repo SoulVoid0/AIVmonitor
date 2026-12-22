@@ -99,7 +99,7 @@ export function evaluate(prev: MonitorState | null, o: Overview, events: VEvent[
     else if (r.outreach && e.type === 'OUTREACH_APPROVAL_REQUEST') { kind = 'outreach'; title = `${who} wants to contact someone outside`; }
     else if (r.outreach && e.type === 'OUTREACH_APPROVAL_RESPONSE') { kind = 'outreach'; title = `Outreach decision for ${who}`; }
     else if (follows.has(e.who) && s.followTalk && e.type === 'AGENT_TALK') { kind = 'follow'; title = who; }
-    else if (follows.has(e.who) && s.followGoals && e.type === 'CONSOLIDATE') { kind = 'follow'; title = `${who} set a new goal`; }
+    else if (follows.has(e.who) && s.followGoals && e.type === 'CONSOLIDATE') { kind = 'follow'; title = `${who} started a new task`; }
     else continue;
     // Staff announcements are posted once per room; tell the user once.
     const key = `${kind}|${e.who}|${e.text}`;

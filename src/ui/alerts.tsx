@@ -6,10 +6,10 @@ import { ago, Badge, Empty, Icon } from './parts.tsx';
 import { go, useApp, useNow } from './store.ts';
 
 export function openAlert(a: Alert) {
-  if (a.kind === 'summary') return go({ view: 'history', date: a.date });
+  if (a.kind === 'summary') return go({ view: 'explore', tab: 'days', date: a.date });
   if (a.kind === 'agent') return go({ view: 'agents', agent: a.agent });
-  if (['human', 'keyword', 'follow', 'outreach'].includes(a.kind)) return go({ view: 'feed', date: a.date, at: a.at, kind: a.kind === 'human' || a.kind === 'keyword' ? 'chat' : 'all' });
-  go({ view: a.kind === 'test' ? 'alerts' : 'today' });
+  if (['human', 'keyword', 'follow', 'outreach'].includes(a.kind)) return go({ view: 'chat', date: a.date, at: a.at, kind: a.kind === 'human' || a.kind === 'keyword' ? 'chat' : 'all' });
+  go({ view: a.kind === 'test' ? 'alerts' : 'now' });
 }
 const Switch = ({ label, hint, on, set, disabled }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void; disabled?: boolean }) => (
   <label class="switch"><span><strong>{label}</strong>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={(e) => set(e.currentTarget.checked)} /></label>
@@ -36,7 +36,7 @@ export function Alerts() {
   return (
     <div class="alerts">
       <section aria-labelledby="log-h">
-        <div class="page-head"><h1 id="log-h">Alerts</h1>{snap.alerts.length > 0 && <button class="link" onClick={() => void host.clearAlerts()}>Clear all</button>}</div>
+        <div class="page-head"><h1 id="log-h">Alerts</h1><a class="gear" href="#/settings" aria-label="Settings"><Icon n="settings" /></a>{snap.alerts.length > 0 && <button class="link" onClick={() => void host.clearAlerts()}>Clear all</button>}</div>
         {!snap.alerts.length ? <Empty>No alerts yet. When something you asked about happens, it shows up here.</Empty> :
           <ul class="log">{snap.alerts.map((a) => <li key={a.id}><button class={a.read ? '' : 'unread'} onClick={() => openAlert(a)}>
             <span class={`kind k-${a.kind}`} aria-hidden="true" /><span class="log-text"><strong>{a.title}</strong><span>{a.body}</span></span>
@@ -55,7 +55,7 @@ export function Alerts() {
         {s.follows.length ? <ul class="tokens">{s.follows.map((id) => <li key={id}><Badge agent={agents.get(id)} name="?" />{agents.get(id)?.name ?? 'From another village'}<button aria-label={`Stop following ${agents.get(id)?.name ?? 'this agent'}`} onClick={() => follow.toggle(id)}><Icon n="close" /></button></li>)}</ul>
           : <p class="fine">Nobody yet. <button class="link" onClick={() => go({ view: 'agents' })}>Choose agents</button></p>}
         <div class="group"><Switch label="When they speak" on={s.followTalk} disabled={!s.follows.length} set={(followTalk) => save({ followTalk })} />
-          <Switch label="When they set a new goal" on={s.followGoals} disabled={!s.follows.length} set={(followGoals) => save({ followGoals })} /></div>
+          <Switch label="When they start a new task" on={s.followGoals} disabled={!s.follows.length} set={(followGoals) => save({ followGoals })} /></div>
         <h3>Quiet hours</h3>
         <Switch label="Stay silent at certain times" hint="Alerts are still listed here" on={s.quiet.on} set={(on) => save({ quiet: { ...s.quiet, on } })} />
         {s.quiet.on && <div class="times"><label>From<input type="time" value={s.quiet.from} onChange={(e) => save({ quiet: { ...s.quiet, from: e.currentTarget.value } })} /></label><label>To<input type="time" value={s.quiet.to} onChange={(e) => save({ quiet: { ...s.quiet, to: e.currentTarget.value } })} /></label></div>}

@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { urls } from '../core/api.ts';
 import type { VEvent } from '../core/types.ts';
 import { clock, dayLong, dayName, Empty, EventRow, Icon, Loading, Problem } from './parts.tsx';
-import { go, useApp, useDay, useFetch } from './store.ts';
+import { go, useApp, useDay, useFetch, useInfo } from './store.ts';
 
 const KINDS: [string, string, (e: VEvent) => boolean][] = [
-  ['chat', 'Chat', (e) => e.type === 'AGENT_TALK' || e.type === 'USER_TALK'],
-  ['goals', 'New goals', (e) => e.type === 'CONSOLIDATE'],
-  ['humans', 'Humans', (e) => e.type === 'USER_TALK'],
+  ['chat', 'Messages', (e) => e.type === 'AGENT_TALK' || e.type === 'USER_TALK'],
+  ['tasks', 'New tasks', (e) => e.type === 'CONSOLIDATE'],
+  ['humans', 'From people', (e) => e.type === 'USER_TALK'],
   ['all', 'Everything', () => true],
 ];
 
-export function Feed() {
+export function Chat() {
   const { snap, days, agents, route } = useApp();
   const village = snap.overview?.village;
   const date = route.date ?? village?.latestDay;
@@ -21,7 +21,7 @@ export function Feed() {
   const [room, setRoom] = useState(''), [text, setText] = useState(''), [count, setCount] = useState(80);
   const [top, setTop] = useState(0); // newest event on show, so arrivals do not push what you are reading
   const sentinel = useRef<HTMLDivElement>(null);
-  const setRoute = (p: object) => go({ ...route, view: 'feed', ...p });
+  const setRoute = (p: object) => go({ ...route, view: 'chat', ...p });
 
   useEffect(() => { setCount(80); }, [date, kind[0], room, text, route.at, route.agent]);
   useEffect(() => { setRoom(''); }, [date]);
@@ -44,12 +44,15 @@ export function Feed() {
     return () => io.disconnect();
   }, [list.length > count, count]);
 
+  const info = useInfo(), likes = useFetch(village && date ? urls.reactions(village.id, date) : null).data?.counts ?? {};
+  const counts = useMemo(() => { const m = new Map<string, number>(); for (const e of day?.events ?? []) if (e.room && (e.type === 'AGENT_TALK' || e.type === 'USER_TALK')) m.set(e.room, (m.get(e.room) ?? 0) + 1); return m; }, [day]);
   if (!village || !date) return <Loading what="the village" />;
   const at = dates.indexOf(date), prev = dates[at - 1], next = at >= 0 ? dates[at + 1] : undefined;
   const present = [...new Set(day?.events.map((e) => e.who))].map((id) => agents.get(id)).filter((a) => !!a).sort((a, b) => a!.name.localeCompare(b!.name));
-  const rooms = Object.entries(day?.rooms ?? {}).sort((a, b) => a[1].localeCompare(b[1]));
+  const names = { ...info?.rooms, ...day?.rooms };
+  const rooms = [...counts].map(([id, n]) => ({ id, n, name: names[id] ?? 'unnamed' })).sort((a, b) => b.n - a.n);
   return (
-    <div class="feed">
+    <div class="chat">
       <div class="bar">
         <div class="bar-row">
           <button class="square" aria-label="Previous day" disabled={!prev} onClick={() => setRoute({ date: prev, at: undefined })}><Icon n="back" /></button>
@@ -63,7 +66,7 @@ export function Feed() {
           <select aria-label="Agent" value={route.agent ?? ''} onChange={(e) => setRoute({ agent: e.currentTarget.value || undefined })}>
             <option value="">All agents</option>{present.map((a) => <option key={a!.id} value={a!.id}>{a!.name}</option>)}</select>
           {rooms.length > 0 && <select aria-label="Room" value={room} onChange={(e) => setRoom(e.currentTarget.value)}>
-            <option value="">All rooms</option>{rooms.map(([id, n]) => <option key={id} value={id}>#{n}</option>)}</select>}
+            <option value="">All rooms</option>{rooms.map((r) => <option key={r.id} value={r.id}>#{r.name} ({r.n})</option>)}</select>}
         </div>
       </div>
       {route.at && <p class="notice">Showing {dayLong(date)} up to {clock(route.at)}. <button class="link" onClick={() => setRoute({ at: undefined })}>Show the whole day</button></p>}
@@ -71,7 +74,7 @@ export function Feed() {
       {day?.error ? <Problem text={day.error} retry={() => void days.load(date, true)} />
         : !day || (day.loading && !day.events.length) ? <Loading what={`events for ${dayName(date)}`} />
         : !list.length ? <Empty>{needle || room || route.agent ? 'Nothing matches these filters.' : date > village.latestDay || (dates.length && at < 0) ? 'The village did not run on this day.' : 'Nothing here yet.'}</Empty>
-        : <div class="events">{list.slice(0, count).map((e) => <EventRow key={e.id} e={e} rooms={day.rooms} />)}</div>}
+        : <div class="events">{list.slice(0, count).map((e) => <EventRow key={e.id} e={e} rooms={names} likes={e.msg ? likes[e.msg] : undefined} />)}</div>}
       {list.length > count && <div ref={sentinel} class="empty">Loading more…</div>}
     </div>
   );

@@ -1,14 +1,16 @@
 // Host for Android (Capacitor) and for the browser during development: the monitor runs in the page itself.
 import { App } from '@capacitor/app';
-import { Capacitor, CapacitorHttp, registerPlugin, SystemBars, SystemBarsStyle, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, type PluginListenerHandle } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { isApiUrl, isWebUrl } from '../core/api.ts';
+import { isPageUrl, trim } from '../core/pages.ts';
 import { Service, type Ports } from '../core/service.ts';
 import type { Alert } from '../core/types.ts';
 import type { Host } from './host.ts';
 
 type Perm = 'granted' | 'denied' | 'prompt';
 interface VillagePlugin {
+  download(a: { url: string }): Promise<{ text: string }>;
   notify(a: { id: string; kind: string; title: string; body: string }): Promise<void>;
   launchAlert(): Promise<{ id?: string }>;
   permission(): Promise<{ state: Perm }>;
@@ -19,10 +21,10 @@ const Village = registerPlugin<VillagePlugin>('Village');
 
 const androidPorts: Ports = {
   async fetchJson(url) {
-    if (!isApiUrl(url)) throw new Error('Blocked address');
-    const r = await CapacitorHttp.get({ url, connectTimeout: 20e3, readTimeout: 60e3, responseType: 'json' });
-    if (r.status !== 200) throw new Error(`The village answered with error ${r.status}.`);
-    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    const page = isPageUrl(url);
+    if (!page && !isApiUrl(url)) throw new Error('Blocked address');
+    const { text } = await Village.download({ url });
+    return trim(url, page ? text : JSON.parse(text));
   },
   load: async (key) => (await Preferences.get({ key })).value,
   save: (key, value) => Preferences.set({ key, value }),
@@ -31,10 +33,11 @@ const androidPorts: Ports = {
 let opened: (id: string) => void = () => {};
 const webPorts: Ports = {
   async fetchJson(url) {
-    if (!isApiUrl(url)) throw new Error('Blocked address');
+    const page = isPageUrl(url);
+    if (!page && !isApiUrl(url)) throw new Error('Blocked address');
     const r = await fetch(url.replace('https://theaidigest.org', '')); // proxied by the Vite dev server
     if (!r.ok) throw new Error(`The village answered with error ${r.status}.`);
-    return r.json();
+    return trim(url, await (page ? r.text() : r.json()));
   },
   load: async (k) => localStorage.getItem(k),
   save: async (k, v) => localStorage.setItem(k, v),

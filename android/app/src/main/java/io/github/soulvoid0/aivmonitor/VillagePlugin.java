@@ -13,10 +13,39 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Notifications for the page: showing them, asking for permission and reporting taps. */
+/** What the page needs from Android: downloads, and notifications with their permission and taps. */
 @CapacitorPlugin(name = "Village", permissions = @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }))
 public class VillagePlugin extends Plugin {
+    private static final String SITE = "https://theaidigest.org/village/";
+    private final ExecutorService network = Executors.newFixedThreadPool(4);
+
+    /** Downloads as plain text. Capacitor's own HTTP plugin turns JSON into objects first, which is heavy for replies of several MB. */
+    @PluginMethod
+    public void download(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith(SITE)) {
+            call.reject("Blocked address");
+            return;
+        }
+        network.execute(() -> {
+            try {
+                call.resolve(new JSObject().put("text", CheckWorker.download(url)));
+            } catch (IOException e) {
+                String message = e.getMessage();
+                call.reject(message != null && message.startsWith("Status ") ? "The village answered with error " + message.substring(7) + "." : "Could not reach the village. Check your internet connection.");
+            }
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        network.shutdownNow();
+    }
+
     @PluginMethod
     public void notify(PluginCall call) {
         Notifier.show(getContext(), call.getString("id", ""), call.getString("kind", ""), call.getString("title", ""), call.getString("body", ""));

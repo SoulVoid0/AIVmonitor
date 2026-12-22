@@ -4,5 +4,5 @@ export default defineConfig({
   base: './',
   plugins: [preact()],
   build: { target: 'chrome100', assetsInlineLimit: 0 },
-  server: { proxy: { '/village/api': { target: 'https://theaidigest.org', changeOrigin: true } } },
+  server: { proxy: { '/village': { target: 'https://theaidigest.org', changeOrigin: true, followRedirects: true } } },
 });

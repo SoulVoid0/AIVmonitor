@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isApiUrl, isWebUrl, SHOTS } from '../src/core/api.ts';
+import { isPageUrl, trim } from '../src/core/pages.ts';
 import { Service, type Ports } from '../src/core/service.ts';
 import type { Alert } from '../src/core/types.ts';
 
@@ -24,12 +25,13 @@ const asset = (name: string) => path.join(__dirname, '..', 'build', name);
 
 const ports: Ports = {
   async fetchJson(url) {
-    if (!isApiUrl(url)) throw new Error('Blocked address');
+    const page = isPageUrl(url);
+    if (!page && !isApiUrl(url)) throw new Error('Blocked address');
     let r: Response;
     try { r = await net.fetch(url, { signal: AbortSignal.timeout(60e3), credentials: 'omit' }); }
     catch { throw new Error('Could not reach the village. Check your internet connection.'); }
     if (!r.ok) throw new Error(`The village answered with error ${r.status}.`);
-    return r.json();
+    return trim(url, await (page ? r.text() : r.json()));
   },
   load: (key) => fs.promises.readFile(file(key), 'utf8').catch(() => null),
   async save(key, value) {
@@ -138,7 +140,7 @@ app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => { if (!tray || !svc.snap.settings.closeToTray) app.quit(); });
 
 void app.whenReady().then(async () => {
-  const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: ${new URL(SHOTS).origin}; connect-src 'self'`;
+  const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: ${new URL(SHOTS).origin} https://theaidigest.org https://substackcdn.com; connect-src 'self'`;
   protocol.handle('app', async (req) => {
     const target = path.normalize(path.join(UI, decodeURIComponent(new URL(req.url).pathname)));
     if (!target.startsWith(UI + path.sep)) return new Response('Not found', { status: 404 });

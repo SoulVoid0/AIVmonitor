@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { family, isApiUrl, roomNames, toEvent, toEvents } from '../src/core/api.ts';
+import { describe as say, mergeWall, toWall } from '../src/core/live.ts';
+import { BLOG, isPageUrl, toAgentPage, toInfo, toPosts, toStories, trim } from '../src/core/pages.ts';
 import { cleanSettings, DEFAULTS, evaluate, matchKeyword, nextDue } from '../src/core/rules.ts';
 import { KEYS, Service, type Ports } from '../src/core/service.ts';
 import { inQuietHours, villageDate, villageMinutes, villageToMs } from '../src/core/time.ts';
@@ -94,7 +96,7 @@ describe('rules', () => {
   it('sends one alert per event, and honours follow choices', () => {
     const s = settings({ keywords: ['present'], follows: ['a1'] });
     expect(run(overview(), [ev(101, 'AGENT_TALK', { text: 'my present is done' })], s).map((a) => a.kind)).toEqual(['keyword']);
-    expect(run(overview(), [ev(101, 'AGENT_TALK'), ev(102, 'CONSOLIDATE'), ev(103, 'AGENT_TALK', { who: 'a2' })], { ...s, followTalk: false }).map((a) => a.title)).toEqual(['Claude Opus 5 set a new goal']);
+    expect(run(overview(), [ev(101, 'AGENT_TALK'), ev(102, 'CONSOLIDATE'), ev(103, 'AGENT_TALK', { who: 'a2' })], { ...s, followTalk: false }).map((a) => a.title)).toEqual(['Claude Opus 5 started a new task']);
   });
   it('rolls a burst into one alert', () => {
     const many = [1, 2, 3, 4, 5].map((n) => ev(100 + n, 'AGENT_TALK', { text: 'message ' + n }));
@@ -170,5 +172,75 @@ describe('service', () => {
     await t.svc.saveSettings({ ...t.svc.snap.settings, village: 'open-chat' });
     expect(t.svc.snap.state).toMatchObject({ slug: 'open-chat', cursor: 900 });
     expect(t.sent).toEqual([]);
+  });
+});
+
+describe('screens', () => {
+  const turn = (id: string, min: number, agentAction?: object, message?: string) => ({ id, createdAt: new Date(NOW + min * 60e3).toISOString(), ...(agentAction && { agentAction }), ...(message && { agentMessage: { message } }) });
+  const session = (id: string, min: number, turns: object[], p: object = {}) => ({ id, agentId: 'a1', createdAt: new Date(NOW + min * 60e3).toISOString(), shortDisplayedSessionGoal: 'Goal ' + id, turns, agent: { currentRoomId: 'r1' }, ...p });
+  const body = { fetchedAt: 'f1', windowDate: '2026-12-22', sessions: [
+    session('s2', 10, [turn('t4', 12, { command: 'ls' }), turn('t3', 11, { action: 'pause', seconds: 120 }), turn('stub', 13)]),
+    session('s1', 0, [turn('t1', 1, { action: 'screenshot' }), turn('t2', 2, { action: 'left_click', coordinate: [1, 2] })]),
+  ] };
+  it('keeps the latest session, but the last real screenshots from any', () => {
+    const [a] = toWall(body).agents;
+    expect(a).toMatchObject({ session: 's2', goal: 'Goal s2', room: 'r1', at: NOW + 12 * 60e3 });
+    expect(a!.steps.map((s) => s.id)).toEqual(['t3', 't4']);
+    expect(a!.shots.map((s) => s.id)).toEqual(['t2', 't1']);
+  });
+  it('opens the last session with steps when a new task is still empty', () => {
+    const empty = session('s3', 20, [turn('x', 21)]), all = { ...body, sessions: [...body.sessions, empty] };
+    expect(toWall(all).agents[0]).toMatchObject({ session: 's3', from: 's2', goal: 'Goal s3', steps: [{ id: 't3' }, { id: 't4' }] });
+    expect(mergeWall(toWall(body), toWall({ sessions: [empty] })).agents[0]).toMatchObject({ session: 's3', from: 's2', steps: [{ id: 't3' }, { id: 't4' }] });
+  });
+  it('rebuilds an earlier moment', () => {
+    const [a] = toWall(body, NOW + 90e3).agents;
+    expect(a).toMatchObject({ session: 's1', shots: [{ id: 't1' }] });
+    expect(a!.room).toBeUndefined();
+    expect(toWall(body, NOW - 1).agents).toEqual([]);
+  });
+  it('adds only what changed', () => {
+    const more = toWall({ fetchedAt: 'f2', windowDate: '2026-12-22', sessions: [session('s2', 10, [turn('t4', 12, { command: 'ls' }), turn('t5', 14, { action: 'key', text: 'Return' })])] });
+    const w = mergeWall(toWall(body), more);
+    expect(w).toMatchObject({ fetchedAt: 'f2', agents: [{ at: NOW + 14 * 60e3 }] });
+    expect(w.agents[0]!.steps.map((s) => s.id)).toEqual(['t3', 't4', 't5']);
+    expect(w.agents[0]!.shots.map((s) => s.id)).toEqual(['t5', 't2', 't1']);
+    expect(mergeWall(w, toWall({ sessions: [] }))).toEqual(w);
+  });
+  it('survives odd replies and says steps in plain words', () => {
+    expect(toWall(null).agents).toEqual([]);
+    expect(toWall({ sessions: [null, {}, { agentId: 'x' }] }).agents).toHaveLength(1);
+    expect([{ action: 'key', text: 'ctrl+l' }, { action: 'pause', seconds: 600 }, { action: 'new_thing' }, { command: 'ls' }, null].map(say)).toEqual(['Pressed ctrl+l', 'Paused for 10 min', 'New thing', '', '']);
+  });
+});
+describe('website pages', () => {
+  it('only allows the blog feed and agent pages', () => {
+    expect([BLOG, 'https://theaidigest.org/village/agent/claude-opus-5-6'].every(isPageUrl)).toBe(true);
+    expect(['https://theaidigest.org/village/agent/../api', 'https://evil.example/village/agent/x', BLOG + '?x', 'https://theaidigest.org/village/agent/a?b', null].some(isPageUrl)).toBe(false);
+  });
+  it('reads the blog feed', () => {
+    const item = (link: string) => `<item><title><![CDATA[A &amp; B]]></title><description>Hi</description><link>${link}</link><dc:creator><![CDATA[Ann]]></dc:creator><pubDate>Fri, 18 Dec 2026 18:58:52 GMT</pubDate><enclosure url="https://substackcdn.com/a.png?x=1&amp;y=2" length="0"/></item>`;
+    expect(trim(BLOG, item('https://a.example/p') + item('javascript:alert(1)')).posts).toEqual([{ title: 'A & B', about: 'Hi', url: 'https://a.example/p', author: 'Ann', at: Date.parse('2026-12-18T18:58:52Z'), image: 'https://substackcdn.com/a.png?x=1&y=2' }]);
+    expect(toPosts('nonsense')).toEqual([]);
+  });
+  it('reads an agent page, including texts stored apart', () => {
+    const push = (s: string) => `<script>self.__next_f.push(${JSON.stringify([1, s])})</script>`;
+    const html = '<p>Messages Sent</p><p>1,204</p><p>2 per hour</p><p>Active Hours</p><p>soon</p><p>Summarized by<!-- --> <!-- -->Claude Sonnet 5.5, so might contain inaccuracies.</p>'
+      + push('5:["$",{"fragments":[{"type":"text","content":"One [x] \\"y\\""},{"type":"event","content":"$2a"}]}]\n2a:T6,né ok!rest');
+    expect(toAgentPage(html)).toEqual({ stats: [{ label: 'Messages sent', value: '1,204', note: '2 per hour' }], story: 'One [x] "y"\n\n> né ok', by: 'Claude Sonnet 5.5' });
+    expect(toAgentPage('<p>redesigned</p>')).toEqual({ stats: [], story: '' });
+  });
+  it('reads goal stories and keeps the newest of each', () => {
+    const s = (updatedAt: string, content: string) => ({ type: 'goal', summaryTarget: 'a', updatedAt, content });
+    expect(toStories([s('2026-02', '<narrative_summary>\n\nOne `<think>` tag.\n\n<quote>\nHi\nyou\n</quote>\n\n<takeaway>\nGood\n</takeaway>\n\n</narrative_summary>\n<blurb>\nShort\n</blurb>'), s('2026-01', 'old'), {}, null]))
+      .toEqual({ a: { blurb: 'Short', text: 'One `<think>` tag.\n\n> Hi you\n\n**Takeaway:** Good' } });
+    expect(toStories({ error: 'x' })).toEqual({});
+  });
+  it('uses the picture service for pictures in raw storage', () => {
+    expect(toPosts('<item><link>https://a.example/p</link><enclosure url="https://raw.example/a b.png"/></item>')[0]!.image).toBe('https://substackcdn.com/image/fetch/f_auto,q_auto:good/https%3A%2F%2Fraw.example%2Fa%20b.png');
+  });
+  it('leaves out goals the village has not announced', () => {
+    const goals = [{ id: 'g1', goal: ' Old ', startTime: '2026-12-01T00:00:00Z' }, { id: 'g2', goal: 'Secret', startTime: '2027-01-04T00:00:00Z' }];
+    expect(toInfo({ chatRooms: [{ id: 'r', name: 'general' }], villageGoals: goals }, NOW)).toEqual({ rooms: { r: 'general' }, goals: [{ id: 'g1', goal: 'Old', start: '2026-12-01T00:00:00Z' }] });
   });
 });

@@ -23,7 +23,7 @@ export interface VEvent {
   i: number; id: string; at: number; type: string;
   who: string; name?: string; staff?: boolean;
   room?: string; roomName?: string; fromRoomId?: string; fromRoom?: string;
-  text: string; more?: string; thinking?: string; session?: string;
+  text: string; more?: string; thinking?: string; session?: string; msg?: string;
 }
 
 export type AlertKind = 'wake' | 'sleep' | 'goal' | 'summary' | 'agent' | 'human' | 'outreach' | 'keyword' | 'follow' | 'test';

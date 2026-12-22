@@ -7,14 +7,14 @@ import type { Snapshot } from '../core/service.ts';
 import { getHost, type Host } from '../platform/host.ts';
 import { Agents } from './agents.tsx';
 import { Alerts, openAlert, SettingsPage } from './alerts.tsx';
-import { Feed } from './feed.tsx';
-import { History } from './history.tsx';
+import { Chat } from './chat.tsx';
+import { Explore } from './explore.tsx';
+import { Now } from './now.tsx';
 import { ago, Icon } from './parts.tsx';
 import { AppCtx, Days, go, useNow, useRoute, type View } from './store.ts';
-import { Today } from './today.tsx';
 
-const NAV: [View, string][] = [['today', 'Today'], ['feed', 'Feed'], ['agents', 'Agents'], ['history', 'History'], ['alerts', 'Alerts']];
-const VIEWS = { today: Today, feed: Feed, agents: Agents, history: History, alerts: Alerts, settings: SettingsPage };
+const NAV: [View, string][] = [['now', 'Now'], ['chat', 'Chat'], ['agents', 'Agents'], ['explore', 'Explore'], ['alerts', 'Alerts']];
+const VIEWS = { now: Now, chat: Chat, agents: Agents, explore: Explore, alerts: Alerts, settings: SettingsPage };
 
 function Shell({ host, days, snap }: { host: Host; days: Days; snap: Snapshot }) {
   const route = useRoute(), now = useNow(), { overview: o, state: st } = snap;
@@ -31,7 +31,7 @@ function Shell({ host, days, snap }: { host: Host; days: Days; snap: Snapshot })
   }, [theme, host]);
   const [perm, setPerm] = useState('granted');
   useEffect(() => { void host.permission().then(setPerm); }, [host, route.view]);
-  useEffect(() => { if (route.view !== 'feed') scrollTo(0, 0); }, [route.view, route.agent, route.session, route.date]);
+  useEffect(() => { if (route.view !== 'chat') scrollTo(0, 0); }, [route.view, route.agent, route.session, route.date, route.tab, route.goal]);
   const Page = VIEWS[route.view];
   return (
     <AppCtx.Provider value={{ host, days, snap, agents, route }}>
@@ -56,7 +56,7 @@ function Root({ host }: { host: Host }) {
     let latest: Snapshot | null = null;
     host.subscribe((s) => { latest = s; days.onSnapshot(s); set(s); });
     host.onOpenAlert((id) => { const a = latest?.alerts.find((x) => x.id === id); if (a) openAlert(a); else go({ view: 'alerts' }); });
-    host.onBack?.(() => { if (/^#\/(?!today)/.test(location.hash)) { history.length > 1 ? history.back() : go({ view: 'today' }); return true; } return false; });
+    host.onBack?.(() => { if (/^#\/(?!now)/.test(location.hash)) { history.length > 1 ? history.back() : go({ view: 'now' }); return true; } return false; });
   }, [host, days]);
   return snap && <Shell host={host} days={days} snap={snap} />;
 }

@@ -1,13 +1,16 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { MAIN_VILLAGE, roomNames, toEvents, urls } from '../core/api.ts';
+import { mergeWall, type Wall } from '../core/live.ts';
+import type { VillageInfo } from '../core/pages.ts';
 import type { Snapshot } from '../core/service.ts';
 import type { Agent, VEvent } from '../core/types.ts';
 import type { Host } from '../platform/host.ts';
 
 export interface Day { date: string; events: VEvent[]; last: number; loading: boolean; error?: string; rooms: Record<string, string> }
-export type View = 'today' | 'feed' | 'agents' | 'history' | 'alerts' | 'settings';
-export interface Route { view: View; date?: string; at?: number; agent?: string; session?: string; kind?: string }
+const VIEWS = ['now', 'chat', 'agents', 'explore', 'alerts', 'settings'] as const;
+export type View = (typeof VIEWS)[number];
+export interface Route { view: View; date?: string; at?: number; agent?: string; session?: string; kind?: string; tab?: string; goal?: string }
 
 export const go = (r: Route) => {
   const { view, ...rest } = r;
@@ -16,9 +19,8 @@ export const go = (r: Route) => {
 };
 export function parseRoute(hash: string): Route {
   const [path, query] = hash.replace(/^#\/?/, '').split('?');
-  const views: View[] = ['today', 'feed', 'agents', 'history', 'alerts', 'settings'];
   const p = new URLSearchParams(query), get = (k: string) => p.get(k) ?? undefined;
-  return { view: views.includes(path as View) ? (path as View) : 'today', date: get('date'), at: Number(get('at')) || undefined, agent: get('agent'), session: get('session'), kind: get('kind') };
+  return { view: VIEWS.includes(path as View) ? (path as View) : 'now', tab: get('tab'), goal: get('goal'), date: get('date'), at: Number(get('at')) || undefined, agent: get('agent'), session: get('session'), kind: get('kind') };
 }
 export function useRoute(): Route {
   const [r, set] = useState(() => parseRoute(location.hash));
@@ -101,21 +103,59 @@ export function useDay(date: string | undefined): Day | undefined {
 }
 
 const cache = new Map<string, any>();
-/** Fetch something that does not change while the app is open. */
-export function useFetch(url: string | null): { data?: any; error?: string; retry: () => void } {
+/** Fetch something once and keep it. `changing` shows the kept copy and then asks again. */
+export function useFetch(url: string | null, changing = false): { data?: any; error?: string; retry: () => void } {
   const { host } = useApp();
   const [st, set] = useState<{ url: string | null; data?: any; error?: string }>({ url: null });
   const [n, again] = useState(0);
   useEffect(() => {
     if (!url) return;
-    if (cache.has(url)) return set({ url, data: cache.get(url) });
+    const have = cache.get(url);
+    set({ url, data: have });
+    if (have && !changing && !n) return;
     let live = true;
-    set({ url });
-    host.fetchJson(url).then((data) => { cache.set(url, data); if (cache.size > 60) cache.delete(cache.keys().next().value!); if (live) set({ url, data }); }, (e: Error) => live && set({ url, error: e.message }));
+    host.fetchJson(url).then((data) => { cache.set(url, data); if (cache.size > 60) cache.delete(cache.keys().next().value!); if (live) set({ url, data }); }, (e: Error) => live && !have && set({ url, error: e.message }));
     return () => { live = false; };
-  }, [url, n]);
+  }, [url, n, changing]);
   return { ...(st.url === url ? { data: st.data, error: st.error } : {}), retry: () => again((x) => x + 1) };
 }
+// Kept between runs, so the last known screens show at once.
+const WALL = 'aiv.wall.1';
+let wall: { village: string; data: Wall; got: number } | null = (() => { try { return JSON.parse(localStorage.getItem(WALL) ?? 'null'); } catch { return null; } })();
+/** Everybody's screens. One large request, then a small one each minute while the agents work and the page is on show. */
+export function useWall(): { data?: Wall; error?: string; loading: boolean; retry: () => void } {
+  const { host, snap } = useApp();
+  const v = snap.overview?.village, id = v?.id, awake = !!v && !v.isPaused;
+  const [st, set] = useState<{ id?: string; data?: Wall; error?: string }>({ id: wall?.village, data: wall?.data });
+  const [n, again] = useState(0), [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    let on = true, busy = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      clearTimeout(timer);
+      if (busy || document.hidden) return;
+      const have = wall?.village === id ? wall : null, age = have ? Date.now() - have.got : Infinity;
+      if (age >= 55e3 && (awake || age > 30 * 60e3)) {
+        busy = true;
+        setLoading(true);
+        try {
+          let next: Wall = await host.fetchJson(urls.live(id, age < 10 * 60e3 ? have!.data.fetchedAt : undefined));
+          if (have && age < 10 * 60e3) next = next.date === have.data.date ? mergeWall(have.data, next) : await host.fetchJson(urls.live(id));
+          wall = { village: id, data: next, got: Date.now() };
+          try { localStorage.setItem(WALL, JSON.stringify(wall)); } catch { /* no room: it is only a head start */ }
+          if (on) set({ id, data: next });
+        } catch (e) { if (on) set((s) => ({ ...s, id, error: (e as Error).message })); } finally { busy = false; if (on) setLoading(false); }
+      } else if (have) set({ id, data: have.data });
+      if (on && awake) timer = setTimeout(load, 60e3);
+    };
+    void load();
+    document.addEventListener('visibilitychange', load);
+    return () => { on = false; clearTimeout(timer); document.removeEventListener('visibilitychange', load); };
+  }, [id, awake, n, host]);
+  return { ...(st.id === id ? { data: st.data, error: st.error } : {}), loading, retry: () => again((x) => x + 1) };
+}
+/** Names of all rooms, and ids of past goals. */
+export function useInfo(): VillageInfo | undefined { const { snap } = useApp(); return useFetch(snap.overview ? urls.village(snap.overview.village.id) : null).data; }
 export function useNow(ms = 30e3): number {
   const [n, set] = useState(Date.now);
   useEffect(() => { const t = setInterval(() => set(Date.now()), ms); return () => clearInterval(t); }, [ms]);

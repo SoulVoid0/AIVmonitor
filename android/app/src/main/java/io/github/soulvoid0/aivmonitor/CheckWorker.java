@@ -157,6 +157,11 @@ public class CheckWorker extends Worker {
 
     private static String get(String url) throws IOException {
         if (!url.startsWith(API)) throw new IOException("Blocked address");
+        return download(url);
+    }
+
+    /** Reads an address as text. Shared with the page, see VillagePlugin. */
+    static String download(String url) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(60_000);
