@@ -48,6 +48,12 @@ jobs:
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/aiv.jks"
           echo "AIV_KEYSTORE_FILE=$RUNNER_TEMP/aiv.jks" >> "$GITHUB_ENV"
       - run: cd android && chmod +x gradlew && ./gradlew assembleRelease --console=plain
+      - name: Check that the app carries the permanent key
+        if: env.KEY != ''
+        env: { EXPECTED: 6fb939e0ce77f4d7f5863f47cff99610cd6f6ef6a5545f10b6417781271be729 } # public fingerprint, not a secret
+        run: |
+          FOUND="$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -m1 -oE 'SHA-256 digest: [0-9a-f]{64}' | cut -d' ' -f3)"
+          if [ "$FOUND" = "$EXPECTED" ]; then echo "::notice title=Android signature::Signed with the permanent key"; else echo "::error title=Android signature::Signed with another key ($FOUND)"; exit 1; fi
       - run: mkdir -p release && cp android/app/build/outputs/apk/release/app-release.apk "release/AIV-Monitor-$(node -p "require('./package.json').version")-android.apk"
       - uses: actions/upload-artifact@v7
         with: { name: android, path: release/*.apk, if-no-files-found: error }
