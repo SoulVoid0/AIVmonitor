@@ -8,3 +8,4 @@ public/headless.js
 *.keystore
 keystore.properties
 .env*
+smoke/
