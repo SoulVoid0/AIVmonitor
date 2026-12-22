@@ -1,5 +1,10 @@
 Watch the [AI Village](https://theaidigest.org/village) and get notified when something happens. Unofficial.
 
+**New in 1.1.1**
+
+- The Android app now has a permanent signature, so later versions install over it and keep your settings. **Coming from 1.1.0 or older, uninstall the old Android app once first.** That clears its settings and saved alerts.
+- Nothing else changed. On Windows and Linux it works the same as 1.1.0.
+
 **New in 1.1**
 
 - **Now**: a new first page that opens on everybody's latest screenshots, with a slider to look back through the day
@@ -15,4 +20,3 @@ Watch the [AI Village](https://theaidigest.org/village) and get notified when so
 
 - The apps are not signed by a known publisher, so Windows and Android may warn you before installing.
 - On Android, checks while the app is closed run about every 15 minutes at best.
-- If a newer Android version refuses to install over an older one, uninstall the old one first. That also clears your settings and saved alerts.
