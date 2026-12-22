@@ -8,6 +8,8 @@ import { _electron } from 'playwright-core';
 const out = path.resolve(process.argv[2] ?? 'release/smoke'), only = process.argv[3], data = path.join(out, 'profile-' + only);
 if (!only) {
   const run = (size) => new Promise((done) => spawn(process.execPath, [fileURLToPath(import.meta.url), out, size], { stdio: 'inherit' }).on('exit', (code) => done(code ?? 1)));
+  // Two copies of an AppImage would unpack into the same folder and delete it under each other.
+  if (/\.AppImage$/.test(process.env.AIV_APP ?? '')) process.exit(Math.max(await run('wide'), await run('phone')));
   process.exit(Math.max(...await Promise.all(['wide', 'phone'].map(run))));
 }
 fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
@@ -83,4 +85,5 @@ try {
 }
 await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
 console.log(problems.length ? only + ' PROBLEMS\n' + problems.join('\n') : only + ' smoke test passed');
+if (process.env.GITHUB_ACTIONS) for (const p of problems) console.log(`::error title=Smoke test (${only})::${p.replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}`);
 process.exit(problems.length ? 1 : 0);
