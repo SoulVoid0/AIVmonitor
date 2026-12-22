@@ -57,7 +57,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: files, pattern: '{desktop-*,android}', merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --generate-notes
+      - run: rm -f files/*.blockmap && gh release create "$GITHUB_REF_NAME" files/* --title "AIV Monitor ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
         env: { GH_TOKEN: '${{ github.token }}' }
