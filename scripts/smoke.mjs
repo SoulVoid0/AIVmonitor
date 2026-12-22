@@ -4,8 +4,9 @@ import path from 'node:path';
 import { _electron } from 'playwright-core';
 const out = path.resolve(process.argv[2] ?? 'release/smoke'), data = path.join(out, 'profile');
 fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
-const args = process.env.CI ? ['.', '--no-sandbox'] : ['.'];
-const app = await _electron.launch({ args, env: { ...process.env, AIV_DATA_DIR: data } });
+const packaged = process.env.AIV_APP; // a built app to test instead of the source
+const args = [...(packaged ? [] : ['.']), ...(process.env.CI ? ['--no-sandbox'] : [])];
+const app = await _electron.launch({ args, timeout: 60e3, ...(packaged ? { executablePath: path.resolve(packaged) } : {}), env: { ...process.env, AIV_DATA_DIR: data } });
 const problems = [];
 try {
   const page = await app.firstWindow();
