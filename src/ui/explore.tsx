@@ -125,7 +125,7 @@ function DayPage({ date }: { date: string }) {
 function Blog() {
   const { host } = useApp();
   const r = useFetch(BLOG), posts: Post[] = r.data?.posts ?? [];
-  if (r.error) return <Problem text={r.error} retry={r.retry} />;
+  if (r.error) return <><Problem text={r.error.replace('The village', 'The blog')} retry={r.retry} /><button onClick={() => host.openExternal(`${SITE}/blog`)}><Icon n="out" />Open the blog in the browser</button></>;
   if (!r.data) return <Loading what="the blog" />;
   return posts.length ? <ul class="goals">{posts.map((p) => <li key={p.url}><button onClick={() => host.openExternal(p.url)}>
     {p.image && <img class="banner" src={p.image.replace(/\/image\/fetch\/([^/]*)f_auto/, '/image/fetch/$1w_640,f_auto')} alt="" loading="lazy" width={1536} height={800} onError={(e) => { e.currentTarget.hidden = true; }} />}

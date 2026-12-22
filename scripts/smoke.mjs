@@ -68,7 +68,13 @@ try {
     await visit('#/explore', '.goals .clamp', `${tag}-goals`);
     await page.click('.goals button'); await page.waitForSelector('.summary p', { timeout: 25e3 });
     await visit(await page.evaluate(() => location.hash), '.project', `${tag}-goal`);
-    for (const [t, sel] of [['days', '.era'], ['made', '.project'], ['blog', '.goals li'], ['help', '.helps li'], ['about', '.words']]) await visit(`#/explore?tab=${t}`, sel, `${tag}-${t}`);
+    for (const [t, sel] of [['days', '.era'], ['made', '.project'], ['blog', process.env.CI ? '.goals li, main .problem' : '.goals li'], ['help', '.helps li'], ['about', '.words']]) await visit(`#/explore?tab=${t}`, sel, `${tag}-${t}`);
+    // The blog is on Substack, which can turn away build servers. Then the app has to say so, and that is reported as a warning.
+    if (process.env.CI) {
+      await visit('#/explore?tab=blog', '.goals li, main .problem', `${tag}-blog`);
+      const said = await page.evaluate(() => document.querySelector('main .problem p')?.textContent);
+      if (said) console.log(`::warning title=Blog not checked (${only})::${said}`);
+    }
     await visit('#/explore?tab=days', '.era', `${tag}-days`);
     await page.click('.days button'); await page.waitForSelector('.summary p', { timeout: 25e3 });
     await visit('#/alerts', '.rules', `${tag}-alerts`);
