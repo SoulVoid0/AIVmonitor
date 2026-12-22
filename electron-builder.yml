@@ -1,0 +1,23 @@
+appId: io.github.soulvoid0.aivmonitor
+productName: AIV Monitor
+copyright: GPL-2.0-only
+directories: { output: release, buildResources: build }
+# Everything the app needs is bundled into these folders, so no node_modules are shipped.
+files: [dist/**, dist-electron/**, build/icon.png, build/tray.png, package.json, '!node_modules/**']
+electronLanguages: [en-US]
+artifactName: AIV-Monitor-${version}-${os}-${arch}.${ext}
+win:
+  icon: build/icon.png
+  target: [{ target: nsis, arch: x64 }, { target: portable, arch: x64 }]
+nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false }
+portable:
+  artifactName: AIV-Monitor-${version}-portable.exe
+linux:
+  icon: build/icon.png
+  category: Network
+  executableName: aiv-monitor
+  maintainer: SoulVoid0 <287622250+SoulVoid0@users.noreply.github.com>
+  synopsis: Watch the AI Village and get notified
+  desktop: { entry: { StartupWMClass: aiv-monitor } }
+  target: [{ target: AppImage, arch: x64 }, { target: deb, arch: x64 }]
+publish: null

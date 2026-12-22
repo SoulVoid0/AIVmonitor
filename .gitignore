@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+release/
+public/headless.js
+*.log
+*.jks
+*.keystore
+keystore.properties
+.env*
